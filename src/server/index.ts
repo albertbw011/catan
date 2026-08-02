@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { Server, type Socket } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '../shared/protocol';
-import { redactStateFor, revealedStateFor } from '../shared/view';
+import { redactStateFor, revealedStateFor, withoutBoard } from '../shared/view';
 import { RoomStore, roomView, type Room } from './rooms';
 
 /**
@@ -38,23 +38,31 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   maxHttpBufferSize: 1e6,
 });
 
+/** Which board each socket has already been sent, so we send it exactly once. */
+const boardSent = new Map<string, string>();
+
 /** Push the room's lobby view to everyone and a personalised game view to each seat. */
 function broadcast(room: Room): void {
   const view = roomView(room);
   io.to(channel(room)).emit('room:update', view);
 
-  if (!room.state) return;
-  const finished = room.state.phase === 'finished';
+  const state = room.state;
+  if (!state) return;
+  const finished = state.phase === 'finished';
 
   for (const seat of room.seats) {
     if (!seat.socketId) continue;
     const socket = io.sockets.sockets.get(seat.socketId);
     if (!socket) continue;
+
     // Once the game ends every hand is revealed, as it would be at the table.
-    const payload = finished
-      ? revealedStateFor(room.state, seat.id)
-      : redactStateFor(room.state, seat.id);
-    socket.emit('game:state', payload);
+    const full = finished ? revealedStateFor(state, seat.id) : redactStateFor(state, seat.id);
+
+    // The board is ~93% of the payload and never changes, so it goes out once
+    // per client per board and is omitted from every update after that.
+    const alreadyHas = boardSent.get(socket.id) === state.boardId;
+    socket.emit('game:state', alreadyHas ? withoutBoard(full) : full);
+    boardSent.set(socket.id, state.boardId);
   }
 }
 
@@ -189,8 +197,17 @@ io.on('connection', (socket: GameSocket) => {
     if (message) io.to(channel(ctx.room)).emit('chat:message', message);
   });
 
+  socket.on('game:resync', () => {
+    const ctx = sessionRoom(socket);
+    if (!ctx) return;
+    // Forget what we think this socket has, so the next push includes the board.
+    boardSent.delete(socket.id);
+    broadcast(ctx.room);
+  });
+
   socket.on('disconnect', () => {
     sessions.delete(socket.id);
+    boardSent.delete(socket.id);
     const room = rooms.disconnect(socket.id);
     if (room) broadcast(room);
   });

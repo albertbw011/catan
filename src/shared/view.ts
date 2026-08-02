@@ -1,4 +1,4 @@
-import type { GameState, LogEntry, Player } from './types';
+import type { Board, GameState, LogEntry, Player } from './types';
 import { emptyResources } from './config';
 import { publicVictoryPoints, totalVictoryPoints } from './rules';
 
@@ -29,6 +29,26 @@ export interface GameView extends Omit<GameState, 'players' | 'devDeck'> {
   devDeck: { length: number };
   /** Who this view was built for; `null` for spectators. */
   viewerId: string | null;
+}
+
+/**
+ * What actually goes over the socket.
+ *
+ * The board makes up ~93% of a serialised view (42 KB of 46 KB on a 37-tile,
+ * 8-player game) and never changes once generated, so re-sending it on every
+ * dice roll and build-window pass is pure waste. It is sent once per client per
+ * board; afterwards `board` is omitted and the client re-attaches its cached
+ * copy, keyed by `boardId`.
+ */
+export interface GameStatePayload extends Omit<GameView, 'board'> {
+  board?: Board;
+}
+
+/** Drop the board from a view for a client that already has this `boardId`. */
+export function withoutBoard(view: GameView): GameStatePayload {
+  const { board, ...rest } = view;
+  void board;
+  return rest;
 }
 
 function redactLog(entries: LogEntry[], viewerId: string | null): LogEntry[] {

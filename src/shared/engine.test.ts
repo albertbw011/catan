@@ -20,7 +20,7 @@ import {
   recomputeLongestRoad,
   totalVictoryPoints,
 } from './rules';
-import { redactStateFor } from './view';
+import { redactStateFor, withoutBoard } from './view';
 
 // ---------------------------------------------------------------------------
 // Harness
@@ -739,6 +739,37 @@ describe('redaction', () => {
     for (const p of view.players) {
       if (p.id !== 'p0') expect(p.devCards).toHaveLength(0);
     }
+  });
+
+  it('sends the board once and strips it from later updates', () => {
+    const state = playSetup(newGame(8), rng);
+    const full = redactStateFor(state, 'p0');
+    const followUp = withoutBoard(full);
+
+    expect(full.board).toBeDefined();
+    expect(followUp.board).toBeUndefined();
+    // Everything the client needs to re-attach its cached copy survives.
+    expect(followUp.boardId).toBe(full.boardId);
+
+    // The board dominates the payload, which is the whole point of stripping it.
+    const fullBytes = JSON.stringify(full).length;
+    const boardBytes = JSON.stringify(full.board).length;
+    const strippedBytes = JSON.stringify(followUp).length;
+
+    expect(boardBytes / fullBytes).toBeGreaterThan(0.7);
+    // Steady-state updates are a small fraction of a full one. The bound is
+    // loose because the game log grows over a match and is the next-largest
+    // component once the board is gone.
+    expect(strippedBytes).toBeLessThan(fullBytes * 0.3);
+  });
+
+  it('gives each generated board a distinct id so a rematch invalidates the cache', () => {
+    const a = newGame(4, 'seed-a');
+    const b = newGame(4, 'seed-b');
+    expect(a.boardId).not.toBe(b.boardId);
+    // Stable across actions within one game, so the cache is not thrashed.
+    const advanced = playSetup(a, rng);
+    expect(advanced.boardId).toBe(a.boardId);
   });
 
   it('reveals a stolen card only to the two players involved', () => {

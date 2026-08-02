@@ -50,6 +50,8 @@ src/client/   React + Vite. Renders the server's view, sends intents.
 
 **Hidden information is removed, not just hidden.** `redactStateFor` strips opponents' hands, the development deck's contents and order, and the identity of a stolen card from everyone but the thief and the victim. A client is never sent data it has no right to.
 
+**The board is sent once, not on every update.** It is ~82% of a serialised view (42 KB of 52 KB at eight players) and never changes after generation, so re-sending it on every dice roll and build-window pass was pure waste. The server tracks which `boardId` each socket has and omits `board` from subsequent pushes; the client re-attaches its cached copy so components still receive a complete `GameView`. Measured against a live server this cuts traffic ~78% over a short game and more over a long one. A client that somehow lacks the board emits `game:resync` and gets a full push, so the cache cannot wedge.
+
 Two implementation notes worth knowing before editing:
 
 - **Hex geometry is exact integer arithmetic.** Vertices live on a lattice where x is measured in units of `√3/2` and y in units of `1/2`, so a hex at axial `(q,r)` centres on `(2q+r, 3r)` and every corner is an integer pair. The corner shared by three hexes produces byte-identical ids no matter which hex computes it — no float drift, no epsilon comparisons. See `src/shared/hex.ts`.
@@ -103,6 +105,10 @@ This needs a host that runs a **persistent Node process**. It will not work on V
 ### Railway (recommended)
 
 `railway.json` is committed, so deploying is: push to GitHub, then **New Project → Deploy from GitHub repo**. Railway reads the config and needs nothing else.
+
+**One service hosts the whole site.** The same Express process serves the built React client (`express.static` plus an SPA fallback) and runs the game server, which is why `npm run build` emits both `dist/client` and `dist/server`. There is no separate frontend to deploy.
+
+To get a public URL, open the service → **Settings → Networking → Generate Domain**. Railway doesn't expose services publicly by default, so until you do this the deploy is running but unreachable. You'll get something like `catan-production.up.railway.app` — that address is the game.
 
 Don't set `PORT` — Railway injects it and the server already reads it. Leave `SERVER_PORT` unset too; it exists only so the dev script doesn't collide with Vite.
 

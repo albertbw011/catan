@@ -1,6 +1,6 @@
 import type { GameSettings } from './types';
 import type { GameAction } from './engine';
-import type { GameView } from './view';
+import type { GameStatePayload } from './view';
 
 /**
  * The socket contract, shared verbatim by both ends.
@@ -48,7 +48,8 @@ export type Ack = { ok: true } | { ok: false; error: string };
 
 export interface ServerToClientEvents {
   'room:update': (room: RoomView) => void;
-  'game:state': (view: GameView) => void;
+  /** `board` is present only the first time a client sees a given `boardId`. */
+  'game:state': (payload: GameStatePayload) => void;
   'game:error': (payload: { message: string }) => void;
   'chat:message': (message: ChatMessage) => void;
   'chat:history': (messages: ChatMessage[]) => void;
@@ -70,6 +71,12 @@ export interface ClientToServerEvents {
   'room:kick': (payload: { playerId: string }, ack?: (result: Ack) => void) => void;
   'room:leave': () => void;
   'game:action': (action: GameAction, ack?: (result: Ack) => void) => void;
+  /**
+   * Safety valve: a client that receives a boardless payload but has no cached
+   * board asks for a full one. Should never fire in normal operation, but it
+   * means a desynced client recovers instead of sitting on a blank screen.
+   */
+  'game:resync': () => void;
   'chat:send': (payload: { text: string }) => void;
 }
 

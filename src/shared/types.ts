@@ -220,6 +220,12 @@ export interface GameState {
   phase: GamePhase;
   settings: GameSettings;
   board: Board;
+  /**
+   * Identifies this particular generated board. The board is immutable, so it
+   * is sent to a client once and cached; this id is how both ends agree on
+   * whether the cached copy is still the right one (a rematch makes a new one).
+   */
+  boardId: string;
   players: Player[];
   /** Seat index of the player whose turn it is. */
   currentPlayer: number;

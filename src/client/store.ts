@@ -112,10 +112,23 @@ export const useStore = create<AppState>((set, get) => ({
 
     socket.on('disconnect', () => set({ connected: false }));
     socket.on('room:update', (room) => set({ room }));
-    socket.on('game:state', (game) =>
+    socket.on('game:state', (payload) =>
       set((prev) => {
         // Ignore anything older than what we already have; broadcasts can race.
-        if (prev.game && game.version < prev.game.version) return prev;
+        if (prev.game && payload.version < prev.game.version) return prev;
+
+        // The board arrives once per board and is omitted from later updates,
+        // so re-attach the cached copy. Components always see a complete view.
+        const cached = prev.game?.boardId === payload.boardId ? prev.game.board : undefined;
+        const board = payload.board ?? cached;
+        if (!board) {
+          // Boardless update for a board we've never seen. Shouldn't happen —
+          // ask for a full push rather than render nothing.
+          socket.emit('game:resync');
+          return prev;
+        }
+
+        const game: GameView = { ...payload, board };
         return { game };
       }),
     );

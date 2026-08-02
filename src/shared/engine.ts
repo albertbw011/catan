@@ -141,6 +141,7 @@ export function createGame(id: string, seats: SeatSpec[], settings: GameSettings
     phase: 'setup',
     settings,
     board,
+    boardId: `${id}:${settings.seed}:${rng.int(1e9)}`,
     players: seats.map(makePlayer),
     currentPlayer: 0,
     turnPhase: 'setupSettlement',
