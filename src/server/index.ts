@@ -139,6 +139,18 @@ io.on('connection', (socket: GameSocket) => {
     broadcast(ctx.room);
   });
 
+  socket.on('room:endGame', (ack) => {
+    const ctx = sessionRoom(socket);
+    if (!ctx) return ack?.({ ok: false, error: 'You are not in a game.' });
+    const error = rooms.endGame(ctx.room, ctx.seatId);
+    if (error) {
+      fail(socket, error);
+      return ack?.({ ok: false, error });
+    }
+    ack?.({ ok: true });
+    broadcast(ctx.room);
+  });
+
   socket.on('room:rematch', (ack) => {
     const ctx = sessionRoom(socket);
     if (!ctx) return ack?.({ ok: false, error: 'You are not in a game.' });

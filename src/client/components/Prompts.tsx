@@ -444,6 +444,42 @@ export function TradeOffer({
 }
 
 // ---------------------------------------------------------------------------
+// Confirmation
+// ---------------------------------------------------------------------------
+
+/** For actions that affect everyone at the table and cannot be undone. */
+export function ConfirmModal({
+  title,
+  note,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  note: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <h2 className="modal__title">{title}</h2>
+        <p className="modal__note">{note}</p>
+        <div className="modal__actions">
+          <button className="btn btn--primary" onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+          <button className="btn btn--ghost" onClick={onCancel}>
+            Keep playing
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Game over
 // ---------------------------------------------------------------------------
 
@@ -460,14 +496,26 @@ export function VictoryOverlay({
 }) {
   const winner = game.players.find((p) => p.id === game.winner);
   const ranked = [...game.players].sort((a, b) => (b.victoryPoints ?? 0) - (a.victoryPoints ?? 0));
+  // Ended early resolves to standings, not a win — so the leader is "ahead",
+  // not the winner, and the copy shouldn't award them something they didn't earn.
+  const leader = ranked[0];
 
   return (
     <div className="scrim">
       <div className="modal victory" role="dialog" aria-modal="true" aria-label="Game over">
-        <p className="chart-label">Game over</p>
-        <h2 className="victory__crown">{winner?.name} wins</h2>
+        <p className="chart-label">{game.endedEarly ? 'Ended early' : 'Game over'}</p>
+        <h2 className="victory__crown">{game.endedEarly ? 'Game ended' : `${winner?.name} wins`}</h2>
         <p className="modal__note">
-          Reached {game.settings.victoryPoints} victory points on turn {game.turn}. All hands are now revealed.
+          {game.endedEarly ? (
+            <>
+              Stopped on turn {game.turn}, before anyone reached {game.settings.victoryPoints} points.{' '}
+              {leader ? `${leader.name} was ahead.` : ''} All hands are now revealed.
+            </>
+          ) : (
+            <>
+              Reached {game.settings.victoryPoints} victory points on turn {game.turn}. All hands are now revealed.
+            </>
+          )}
         </p>
 
         <div className="stack" style={{ textAlign: 'left' }}>

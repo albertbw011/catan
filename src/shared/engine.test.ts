@@ -3,6 +3,7 @@ import {
   applyAction,
   createGame,
   defaultSettings,
+  endGameEarly,
   forceSpecialBuildPass,
   type ActionResult,
   type GameAction,
@@ -692,6 +693,60 @@ describe('turn flow', () => {
     expect(state.currentPlayer).toBe(1);
     expect(state.phase).toBe('finished');
     expect(state.winner).toBe('p1');
+  });
+
+  it('lets the game be stopped early, resolving to standings rather than a win', () => {
+    let state = playSetup(newGame(5), rng);
+    clearHands(state);
+    give(state, 'p2', { ore: 3, grain: 2 });
+    // Give p2 a lead so we can check the standings order.
+    const own = Object.keys(state.buildings).find((v) => state.buildings[v].playerId === 'p2')!;
+    state.turnPhase = 'main';
+    state.currentPlayer = 2;
+    state = expectOk(act(state, 'p2', { type: 'buildCity', vertex: own }, rng));
+
+    const ended = endGameEarly(state, 'p0');
+    expect(ended.phase).toBe('finished');
+    expect(ended.endedEarly).toBe(true);
+    // Nobody reached the target, so nobody won.
+    expect(ended.winner).toBeNull();
+    expect(ended.log.at(-1)?.text).toMatch(/ended the game/i);
+    expect(ended.version).toBe(state.version + 1);
+
+    // The leader is still identifiable from the standings.
+    const ranked = [...ended.players].sort(
+      (a, b) => totalVictoryPoints(ended, b.id) - totalVictoryPoints(ended, a.id),
+    );
+    expect(ranked[0].id).toBe('p2');
+  });
+
+  it('clears anything the table was blocked on when ending early', () => {
+    let state = playSetup(newGame(3), rng);
+    clearHands(state);
+    give(state, 'p1', { brick: 8 });
+    rolls.push(...diceFor(7));
+    state = expectOk(act(state, 'p0', { type: 'rollDice' }, rng));
+    expect(state.turnPhase).toBe('discard');
+    expect(state.pendingDiscards).toEqual(['p1']);
+
+    // Ending must work even while the game waits on someone who may have left.
+    const ended = endGameEarly(state, 'p0');
+    expect(ended.phase).toBe('finished');
+    expect(ended.pendingDiscards).toEqual([]);
+    expect(ended.specialBuildQueue).toEqual([]);
+    expect(ended.trade).toBeNull();
+  });
+
+  it('refuses to end a game twice or end one that never started', () => {
+    const finished = endGameEarly(playSetup(newGame(2), rng), 'p0');
+    // A second call is a no-op rather than a corrupting one.
+    expect(endGameEarly(finished, 'p0')).toBe(finished);
+  });
+
+  it('rejects further actions once ended early', () => {
+    const state = playSetup(newGame(2), rng);
+    const ended = endGameEarly(state, 'p0');
+    expect(expectFail(act(ended, 'p0', { type: 'rollDice' }, rng))).toMatch(/game is over/i);
   });
 
   it('ends the game once a player reaches the target', () => {

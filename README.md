@@ -38,6 +38,8 @@ A few rules that are easy to get wrong and are handled here:
 - **Development cards** cannot be played the turn they were bought, and only one per turn. A knight may be played *before* rolling.
 - **Victory point cards** stay hidden until they win the game, and are revealed to everyone at the end.
 
+The host can also **end a game early** from the top bar, for the common case where everyone has had enough before anyone reaches the target. It resolves to standings rather than a win — no winner is declared, every hand is revealed, and the leader is shown as "ahead". This is host authority rather than turn authority, so it deliberately sits outside `applyAction` and works whoever the game is waiting on, including a player who dropped mid-discard. A rematch afterwards keeps everyone seated and deals a new board.
+
 ## Architecture
 
 ```

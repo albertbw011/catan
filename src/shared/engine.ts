@@ -166,6 +166,7 @@ export function createGame(id: string, seats: SeatSpec[], settings: GameSettings
     setupLastVertex: null,
     log: [],
     winner: null,
+    endedEarly: false,
     version: 0,
   };
 }
@@ -843,6 +844,36 @@ function takePlayableCard(state: GameState, player: Player, type: DevCardType): 
 // ---------------------------------------------------------------------------
 // Server-side helpers that mutate outside the normal action flow
 // ---------------------------------------------------------------------------
+
+/**
+ * Stop the game before anyone has won.
+ *
+ * Host authority, not turn authority, so this deliberately sits outside
+ * `applyAction` — it must work whoever the game is currently waiting on,
+ * including a player who has dropped mid-discard. No winner is declared: the
+ * result is the standings as they stood, with every hand revealed.
+ */
+export function endGameEarly(prev: GameState, byPlayerId: string): GameState {
+  if (prev.phase === 'finished' || prev.phase === 'lobby') return prev;
+
+  const state = cloneState(prev);
+  state.phase = 'finished';
+  state.endedEarly = true;
+  state.winner = null;
+  state.turnPhase = 'main';
+
+  // Clear anything the table was blocked on, so nothing dangles.
+  state.trade = null;
+  state.pendingDiscards = [];
+  state.stealCandidates = [];
+  state.specialBuildQueue = [];
+  state.specialBuildDeadline = null;
+  state.freeRoads = 0;
+
+  pushLog(state, 'end', `${playerById(state, byPlayerId)?.name ?? 'The host'} ended the game.`, byPlayerId);
+  state.version = prev.version + 1;
+  return state;
+}
 
 /** Auto-pass a stalled special build window. Returns the next state. */
 export function forceSpecialBuildPass(prev: GameState): GameState {

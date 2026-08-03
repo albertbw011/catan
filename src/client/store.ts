@@ -76,6 +76,7 @@ interface AppState {
   updateSettings: (patch: Partial<GameSettings>) => void;
   startGame: () => void;
   rematch: () => void;
+  endGame: () => void;
   kick: (playerId: string) => void;
   send: (action: GameAction) => void;
   sendChat: (text: string) => void;
@@ -212,6 +213,7 @@ export const useStore = create<AppState>((set, get) => ({
   updateSettings: (patch) => get().socket?.emit('room:settings', patch),
   startGame: () => get().socket?.emit('room:start'),
   rematch: () => get().socket?.emit('room:rematch'),
+  endGame: () => get().socket?.emit('room:endGame'),
   kick: (playerId) => get().socket?.emit('room:kick', { playerId }),
   send: (action) => get().socket?.emit('game:action', action),
   sendChat: (text) => get().socket?.emit('chat:send', { text }),

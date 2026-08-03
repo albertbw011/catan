@@ -68,6 +68,8 @@ export interface ClientToServerEvents {
   'room:settings': (payload: Partial<GameSettings>, ack?: (result: Ack) => void) => void;
   'room:start': (ack?: (result: Ack) => void) => void;
   'room:rematch': (ack?: (result: Ack) => void) => void;
+  /** Host stops a game in progress; resolves to standings, not a win. */
+  'room:endGame': (ack?: (result: Ack) => void) => void;
   'room:kick': (payload: { playerId: string }, ack?: (result: Ack) => void) => void;
   'room:leave': () => void;
   'game:action': (action: GameAction, ack?: (result: Ack) => void) => void;

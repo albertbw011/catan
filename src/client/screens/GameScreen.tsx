@@ -18,6 +18,7 @@ import { Rail } from '../components/Rail';
 import { Hand, type ArmedBuild } from '../components/Hand';
 import { SideColumn } from '../components/Log';
 import {
+  ConfirmModal,
   DiscardModal,
   ResourcePicker,
   StealModal,
@@ -46,10 +47,11 @@ function Die({ value }: { value: number }) {
 }
 
 export function GameScreen({ game, room, playerId }: { game: GameView; room: RoomView; playerId: string }) {
-  const { send, sendChat, chat, rematch, leave } = useStore();
+  const { send, sendChat, chat, rematch, leave, endGame } = useStore();
   const [armed, setArmed] = useState<ArmedBuild>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [picker, setPicker] = useState<'yearOfPlenty' | 'monopoly' | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [, forceTick] = useState(0);
 
   const self = game.players.find((p) => p.id === playerId) as PlayerView | undefined;
@@ -175,6 +177,16 @@ export function GameScreen({ game, room, playerId }: { game: GameView; room: Roo
           <span className="turn-chip__dot" />
           {isActing ? 'Your turn' : `${game.players.find((p) => p.id === acting)?.name ?? '—'}`}
         </span>
+
+        {room.hostId === playerId && game.phase !== 'finished' && (
+          <button
+            className="btn btn--sm btn--ghost btn--danger"
+            onClick={() => setConfirmEnd(true)}
+            title="Stop the game and show final standings"
+          >
+            End game
+          </button>
+        )}
       </header>
 
       <Rail game={game} playerId={playerId} />
@@ -275,6 +287,19 @@ export function GameScreen({ game, room, playerId }: { game: GameView; room: Roo
             setTradeOpen(false);
           }}
           onOffer={(give, want) => send({ type: 'offerTrade', give, want })}
+        />
+      )}
+
+      {confirmEnd && (
+        <ConfirmModal
+          title="End the game?"
+          note={`This stops the game for all ${game.players.length} players and shows final standings. Nobody wins, and it can't be undone — though you can start a rematch afterwards.`}
+          confirmLabel="End game"
+          onConfirm={() => {
+            endGame();
+            setConfirmEnd(false);
+          }}
+          onCancel={() => setConfirmEnd(false)}
         />
       )}
 

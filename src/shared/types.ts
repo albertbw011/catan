@@ -260,6 +260,11 @@ export interface GameState {
   setupLastVertex: VertexId | null;
   log: LogEntry[];
   winner: string | null;
+  /**
+   * True when the host stopped the game before anyone reached the target.
+   * The result is standings rather than a win, so `winner` stays null.
+   */
+  endedEarly: boolean;
   /** Monotonic counter; the client drops any state older than what it has. */
   version: number;
 }

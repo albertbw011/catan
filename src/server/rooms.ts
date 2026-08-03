@@ -6,6 +6,7 @@ import {
   applyAction,
   createGame,
   defaultSettings,
+  endGameEarly,
   forceDiscard,
   forceSpecialBuildPass,
   type GameAction,
@@ -233,6 +234,17 @@ export class RoomStore {
     room.state = createGame(room.code, specs, { ...room.settings });
     room.rng = createRng(`${room.settings.seed}:play:${Date.now()}`);
     this.syncNames(room);
+    room.lastActivity = Date.now();
+    return null;
+  }
+
+  /** Host stops a game in progress. Standings stand; nobody wins. */
+  endGame(room: Room, seatId: string): string | null {
+    if (room.hostId !== seatId) return 'Only the host can end the game.';
+    if (!room.state || room.state.phase === 'lobby') return 'No game is running.';
+    if (room.state.phase === 'finished') return 'The game is already over.';
+
+    room.state = endGameEarly(room.state, seatId);
     room.lastActivity = Date.now();
     return null;
   }
