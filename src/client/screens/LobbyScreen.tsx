@@ -128,6 +128,11 @@ export function LobbyScreen({ room, playerId }: { room: RoomView; playerId: stri
                     value={room.settings.specialBuildSeconds}
                     onChange={(e) => updateSettings({ specialBuildSeconds: Number(e.target.value) })}
                     disabled={!room.settings.specialBuildPhase}
+                    title={
+                      room.settings.specialBuildPhase
+                        ? 'How long each player gets to build between turns. 0 means no timer.'
+                        : 'Only applies when the special building phase is on'
+                    }
                   />
                 </label>
                 <label className="field">
@@ -148,6 +153,13 @@ export function LobbyScreen({ room, playerId }: { room: RoomView; playerId: stri
                 />
                 <span>Special building phase between turns</span>
               </label>
+              <p className="lede" style={{ fontSize: '0.8125rem', marginTop: '0.5rem' }}>
+                {room.settings.specialBuildPhase
+                  ? `Between turns, each other player gets ${room.settings.specialBuildSeconds || '∞'}${
+                      room.settings.specialBuildSeconds ? 's' : ''
+                    } to build or buy a card. Players with nothing they can afford are skipped automatically. You can still change this during the game.`
+                  : 'Turns run straight around the table with no build windows in between.'}
+              </p>
             </details>
           )}
 

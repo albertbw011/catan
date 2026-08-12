@@ -443,6 +443,25 @@ button {
   flex: 1;
 }
 
+/* Compact host control, sized so it never crowds the turn indicator. */
+.topbar__setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--rope);
+  border-radius: var(--radius);
+  background: var(--hull-raised);
+}
+
+.topbar__setting .input {
+  width: 3.25rem;
+  padding: 0.15rem 0.3rem;
+  text-align: center;
+  border-color: transparent;
+  background: transparent;
+}
+
 .turn-chip {
   display: inline-flex;
   align-items: center;

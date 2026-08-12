@@ -23,7 +23,12 @@ Catan officially stops at six. Three things change as seats fill up:
 
 The 19- and 30-tile boards reproduce the retail base game and its 5–6 player extension exactly. The 37-tile board continues the same progression: its terrain holds the canonical 4:4:4:3:3 ratio precisely (8 lumber / 8 wool / 8 grain / 6 brick / 6 ore + 1 desert), which works out to **4.5 producing tiles per player at eight players — the same density a four-player game gets on the standard board**. Harbours keep the retail 5:4 specific-to-generic proportion at every size, so 2:1 ports stay just as scarce and contested on a big board.
 
-Above four players the official **special building phase** turns on: after each turn, every other player gets a short window to build or buy a card. Without it the wait between your turns at eight players roughly doubles and the game stalls. The window auto-passes after 25 seconds (host-configurable) so one distracted player cannot freeze the table.
+Above four players the official **special building phase** turns on: after each turn, every other player gets a short window to build or buy a card. Without it the wait between your turns at eight players roughly doubles and the game stalls.
+
+Two things keep that phase from becoming the new bottleneck:
+
+- **Players who cannot afford anything are skipped entirely.** Trading and card play aren't allowed in a window, so someone who can't buy a piece they have a legal spot for has no decision to make — holding the table for their timer is pure dead time. If nobody can build, no window opens at all. Skipping is re-checked as the phase advances, because a settlement built ahead of you can take your last legal spot.
+- **The window length is host-configurable, including mid-game** (default 25 seconds; 0 removes the timer). You only find out whether 25 is right once you're playing, so the control sits in the top bar during a game as well as in the lobby. It's pure pacing with no rules consequence, which is why it's the one setting that stays unlocked after the game starts — a new value applies from the next window.
 
 All of this is host-adjustable in the lobby, but the defaults follow the seat count so nobody has to know the rules exist.
 

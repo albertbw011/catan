@@ -40,6 +40,14 @@ export interface Room {
   hostId: string;
   seats: Seat[];
   settings: GameSettings;
+  /**
+   * Settings the host has explicitly chosen.
+   *
+   * Defaults track the seat count, so they have to be recomputed whenever
+   * someone joins or leaves — but recomputing must not throw away a deliberate
+   * choice. Anything in here is re-applied on top of the fresh defaults.
+   */
+  overrides: Partial<GameSettings>;
   state: GameState | null;
   rng: Rng;
   chat: ChatMessage[];
@@ -106,6 +114,7 @@ export class RoomStore {
       hostId: '',
       seats: [],
       settings: defaultSettings(MIN_PLAYERS, seed || randomSeed()),
+      overrides: {},
       state: null,
       rng: createRng(randomSeed()),
       chat: [],
@@ -175,7 +184,9 @@ export class RoomStore {
   private resyncSettings(room: Room): void {
     if (room.state) return;
     const fresh = defaultSettings(room.seats.length, room.settings.seed);
-    room.settings = { ...fresh, seed: room.settings.seed };
+    // Host choices win over the seat-count defaults, so a friend joining the
+    // lobby never silently undoes something the host deliberately set.
+    room.settings = { ...fresh, ...room.overrides, seed: room.settings.seed };
   }
 
   private syncNames(room: Room): void {
@@ -197,24 +208,61 @@ export class RoomStore {
     this.syncNames(room);
   }
 
+  /**
+   * Apply a host settings change.
+   *
+   * Pacing settings — the special build phase and its timer — carry no rules
+   * consequences, and you only find out whether the window is the right length
+   * once you are playing. So those stay editable mid-game; everything that
+   * changes how the game is scored or dealt is locked once it starts.
+   */
   updateSettings(room: Room, seatId: string, patch: Partial<GameSettings>): string | null {
     if (room.hostId !== seatId) return 'Only the host can change settings.';
-    if (room.state && room.state.phase !== 'lobby') return 'The game has already started.';
 
+    const running = !!room.state && room.state.phase !== 'lobby';
     const next: GameSettings = { ...room.settings };
-    if (typeof patch.victoryPoints === 'number') {
-      next.victoryPoints = clamp(Math.round(patch.victoryPoints), 5, 20);
+    const applied: Partial<GameSettings> = {};
+
+    if (typeof patch.specialBuildPhase === 'boolean') {
+      next.specialBuildPhase = patch.specialBuildPhase;
+      applied.specialBuildPhase = next.specialBuildPhase;
     }
-    if (typeof patch.discardLimit === 'number') {
-      next.discardLimit = clamp(Math.round(patch.discardLimit), 5, 20);
-    }
-    if (typeof patch.specialBuildPhase === 'boolean') next.specialBuildPhase = patch.specialBuildPhase;
     if (typeof patch.specialBuildSeconds === 'number') {
       next.specialBuildSeconds = clamp(Math.round(patch.specialBuildSeconds), 0, 120);
+      applied.specialBuildSeconds = next.specialBuildSeconds;
     }
-    if (typeof patch.seed === 'string' && patch.seed.trim()) next.seed = patch.seed.trim().slice(0, 32);
+
+    if (running) {
+      // Reject an attempt to change a locked setting rather than silently ignore it.
+      const locked = (['victoryPoints', 'discardLimit', 'seed'] as const).filter(
+        (key) => patch[key] !== undefined,
+      );
+      if (locked.length > 0) {
+        return 'Only the build window can be changed once the game has started.';
+      }
+    } else {
+      if (typeof patch.victoryPoints === 'number') {
+        next.victoryPoints = clamp(Math.round(patch.victoryPoints), 5, 20);
+        applied.victoryPoints = next.victoryPoints;
+      }
+      if (typeof patch.discardLimit === 'number') {
+        next.discardLimit = clamp(Math.round(patch.discardLimit), 5, 20);
+        applied.discardLimit = next.discardLimit;
+      }
+      if (typeof patch.seed === 'string' && patch.seed.trim()) {
+        next.seed = patch.seed.trim().slice(0, 32);
+        applied.seed = next.seed;
+      }
+    }
 
     room.settings = next;
+    // Remember the choice so a later join/leave cannot reset it to a default.
+    room.overrides = { ...room.overrides, ...applied };
+
+    // A running game holds its own copy of the settings; keep it in step. The
+    // new duration takes effect at the next window, not the one already open.
+    if (room.state) room.state.settings = { ...room.state.settings, ...applied };
+
     room.lastActivity = Date.now();
     return null;
   }

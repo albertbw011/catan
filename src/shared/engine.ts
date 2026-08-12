@@ -36,6 +36,9 @@ import {
   computeProduction,
   costOf,
   discardCountFor,
+  legalCities,
+  legalRoads,
+  legalSettlements,
   payFrom,
   playerById,
   portsFor,
@@ -286,6 +289,67 @@ function beginNextTurn(state: GameState): void {
  * (no dice, no card play, no trading). Without it the wait between turns at
  * seven or eight players roughly doubles.
  */
+/**
+ * Could this player actually do anything if the window opened for them?
+ *
+ * Trading and card play are not allowed in a build window, so the only
+ * question is whether they can afford something they have both a piece and a
+ * legal spot for.
+ */
+function hasBuildOption(state: GameState, playerId: string): boolean {
+  const player = playerById(state, playerId);
+  if (!player) return false;
+
+  if (state.devDeck.length > 0 && canAfford(player.resources, costOf('devCard'))) return true;
+  if (player.pieces.cities > 0 && canAfford(player.resources, costOf('city')) && legalCities(state, playerId).length > 0) {
+    return true;
+  }
+  if (
+    player.pieces.settlements > 0 &&
+    canAfford(player.resources, costOf('settlement')) &&
+    legalSettlements(state, playerId).length > 0
+  ) {
+    return true;
+  }
+  if (player.pieces.roads > 0 && canAfford(player.resources, costOf('road')) && legalRoads(state, playerId).length > 0) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Drop players from the front of the queue who have nothing they could build.
+ *
+ * This is what keeps the phase bearable at eight players. Someone who cannot
+ * afford anything has no decision to make, so holding the table for their timer
+ * is pure dead time — most of the waiting the phase used to cause was people
+ * passing on an empty hand. Options can only shrink while the phase runs (a
+ * settlement built ahead of you may take your last legal spot), so this is
+ * re-checked on every advance rather than filtered once up front.
+ */
+function skipIdleBuildWindows(state: GameState): void {
+  while (state.specialBuildQueue.length > 0 && !hasBuildOption(state, state.specialBuildQueue[0])) {
+    state.specialBuildQueue.shift();
+  }
+}
+
+function openBuildWindow(state: GameState, opening: boolean): void {
+  skipIdleBuildWindows(state);
+  if (state.specialBuildQueue.length === 0) {
+    beginNextTurn(state);
+    return;
+  }
+  state.specialBuildDeadline =
+    state.settings.specialBuildSeconds > 0 ? Date.now() + state.settings.specialBuildSeconds * 1000 : null;
+  const name = playerById(state, state.specialBuildQueue[0])?.name;
+  pushLog(
+    state,
+    'specialBuild',
+    opening ? `Special building phase — ${name} may build.` : `${name} may build.`,
+    state.specialBuildQueue[0],
+  );
+}
+
 function startSpecialBuildOrAdvance(state: GameState): void {
   const usePhase = state.settings.specialBuildPhase && state.players.length >= 5;
   if (!usePhase) {
@@ -303,25 +367,12 @@ function startSpecialBuildOrAdvance(state: GameState): void {
   state.turnPhase = 'specialBuild';
   state.trade = null;
   state.freeRoads = 0;
-  state.specialBuildDeadline =
-    state.settings.specialBuildSeconds > 0 ? Date.now() + state.settings.specialBuildSeconds * 1000 : null;
-  pushLog(state, 'specialBuild', `Special building phase — ${playerById(state, queue[0])?.name} may build.`, queue[0]);
+  openBuildWindow(state, true);
 }
 
 function advanceSpecialBuild(state: GameState): void {
   state.specialBuildQueue.shift();
-  if (state.specialBuildQueue.length === 0) {
-    beginNextTurn(state);
-    return;
-  }
-  state.specialBuildDeadline =
-    state.settings.specialBuildSeconds > 0 ? Date.now() + state.settings.specialBuildSeconds * 1000 : null;
-  pushLog(
-    state,
-    'specialBuild',
-    `${playerById(state, state.specialBuildQueue[0])?.name} may build.`,
-    state.specialBuildQueue[0],
-  );
+  openBuildWindow(state, false);
 }
 
 /**

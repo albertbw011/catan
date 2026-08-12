@@ -16,6 +16,7 @@ import {
   actingPlayerId,
   bankTradeRatio,
   legalSetupRoads,
+  legalRoads,
   legalSetupSettlements,
   longestRoadLength,
   recomputeLongestRoad,
@@ -93,6 +94,11 @@ function clearHands(state: GameState): void {
   for (const p of state.players) {
     p.resources = { brick: 0, lumber: 0, wool: 0, grain: 0, ore: 0 };
   }
+}
+
+/** Give every player the same bundle — used to guarantee build windows open. */
+function giveAll(state: GameState, bundle: Partial<Record<Resource, number>>): void {
+  for (const p of state.players) give(state, p.id, bundle);
 }
 
 function give(state: GameState, playerId: string, bundle: Partial<Record<Resource, number>>): void {
@@ -623,6 +629,8 @@ describe('turn flow', () => {
   it('opens a special build window for everyone else at six players', () => {
     let state = playSetup(newGame(6), rng);
     expect(state.settings.specialBuildPhase).toBe(true);
+    // Everyone must be able to afford something, or their window is skipped.
+    giveAll(state, { brick: 1, lumber: 1 });
     state.turnPhase = 'main';
     state = expectOk(act(state, 'p0', { type: 'endTurn' }, rng));
 
@@ -640,11 +648,66 @@ describe('turn flow', () => {
     expect(state.currentPlayer).toBe(1);
   });
 
+  it('skips build windows for players who cannot afford anything', () => {
+    let state = playSetup(newGame(6), rng);
+    clearHands(state);
+    // Only p3 can do anything, so the window should jump straight to them.
+    give(state, 'p3', { ore: 1, wool: 1, grain: 1 });
+    state.turnPhase = 'main';
+
+    state = expectOk(act(state, 'p0', { type: 'endTurn' }, rng));
+    expect(state.turnPhase).toBe('specialBuild');
+    // p1 and p2 hold nothing, so the window opens straight on p3. Skipping is
+    // lazy — those behind p3 stay queued and are dropped as they reach the front.
+    expect(actingPlayerId(state)).toBe('p3');
+    expect(state.specialBuildQueue[0]).toBe('p3');
+
+    state = expectOk(act(state, 'p3', { type: 'specialBuildPass' }, rng));
+    expect(state.turnPhase).toBe('roll');
+    expect(state.currentPlayer).toBe(1);
+  });
+
+  it('goes straight to the next turn when nobody can build', () => {
+    let state = playSetup(newGame(6), rng);
+    clearHands(state);
+    state.turnPhase = 'main';
+
+    state = expectOk(act(state, 'p0', { type: 'endTurn' }, rng));
+    // No window opens at all — the phase costs nothing when it has no purpose.
+    expect(state.turnPhase).toBe('roll');
+    expect(state.currentPlayer).toBe(1);
+    expect(state.specialBuildQueue).toEqual([]);
+  });
+
+  it('re-checks options as the phase runs, not just when the queue is built', () => {
+    let state = playSetup(newGame(6), rng);
+    clearHands(state);
+    // Both can afford a road when the queue is built.
+    give(state, 'p1', { brick: 1, lumber: 1 });
+    give(state, 'p2', { brick: 1, lumber: 1 });
+    state.turnPhase = 'main';
+
+    state = expectOk(act(state, 'p0', { type: 'endTurn' }, rng));
+    expect(actingPlayerId(state)).toBe('p1');
+
+    // p1 spends theirs; p2 still has resources so their window still opens,
+    // and p3-p5 are dropped when the queue reaches them.
+    const spot = legalRoads(state, 'p1')[0];
+    state = expectOk(act(state, 'p1', { type: 'buildRoad', edge: spot }, rng));
+    state = expectOk(act(state, 'p1', { type: 'specialBuildPass' }, rng));
+    expect(actingPlayerId(state)).toBe('p2');
+
+    state = expectOk(act(state, 'p2', { type: 'specialBuildPass' }, rng));
+    expect(state.turnPhase).toBe('roll');
+  });
+
   it('auto-passes a stalled build window', () => {
     let state = playSetup(newGame(5), rng);
+    giveAll(state, { brick: 1, lumber: 1 });
     state.turnPhase = 'main';
     state = expectOk(act(state, 'p0', { type: 'endTurn' }, rng));
     const first = state.specialBuildQueue[0];
+    expect(first).toBeDefined();
     state = forceSpecialBuildPass(state);
     expect(state.specialBuildQueue[0]).not.toBe(first);
   });
@@ -667,6 +730,8 @@ describe('turn flow', () => {
     let state = playSetup(newGame(5), rng);
     clearHands(state);
     state.settings.victoryPoints = 3;
+    // p1 must be able to afford the city up front, or their window is skipped.
+    give(state, 'p1', { ore: 3, grain: 2 });
     state.turnPhase = 'main';
 
     // p0 ends their turn, opening the build window for p1.
@@ -675,7 +740,6 @@ describe('turn flow', () => {
     expect(state.specialBuildQueue[0]).toBe('p1');
 
     // p1 upgrades to a city in the window and crosses the target.
-    give(state, 'p1', { ore: 3, grain: 2 });
     const own = Object.keys(state.buildings).find((v) => state.buildings[v].playerId === 'p1')!;
     state = expectOk(act(state, 'p1', { type: 'buildCity', vertex: own }, rng));
 
@@ -684,10 +748,9 @@ describe('turn flow', () => {
     expect(state.phase).toBe('playing');
     expect(state.winner).toBeNull();
 
+    // p1 passes; p2-p4 hold nothing so their windows are skipped entirely and
+    // play comes straight back round to p1.
     state = expectOk(act(state, 'p1', { type: 'specialBuildPass' }, rng));
-    for (const id of ['p2', 'p3', 'p4']) {
-      state = expectOk(act(state, id, { type: 'specialBuildPass' }, rng));
-    }
 
     // p1's own turn begins, and the win is claimed now.
     expect(state.currentPlayer).toBe(1);

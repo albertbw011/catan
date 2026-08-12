@@ -47,7 +47,7 @@ function Die({ value }: { value: number }) {
 }
 
 export function GameScreen({ game, room, playerId }: { game: GameView; room: RoomView; playerId: string }) {
-  const { send, sendChat, chat, rematch, leave, endGame } = useStore();
+  const { send, sendChat, chat, rematch, leave, endGame, updateSettings } = useStore();
   const [armed, setArmed] = useState<ArmedBuild>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [picker, setPicker] = useState<'yearOfPlenty' | 'monopoly' | null>(null);
@@ -177,6 +177,25 @@ export function GameScreen({ game, room, playerId }: { game: GameView; room: Roo
           <span className="turn-chip__dot" />
           {isActing ? 'Your turn' : `${game.players.find((p) => p.id === acting)?.name ?? '—'}`}
         </span>
+
+        {room.hostId === playerId && game.phase !== 'finished' && game.settings.specialBuildPhase && (
+          <label
+            className="topbar__setting"
+            title="Seconds each player gets in a build window between turns. 0 removes the timer. Takes effect from the next window."
+          >
+            <span className="chart-label">Window</span>
+            <input
+              className="input data"
+              type="number"
+              min={0}
+              max={120}
+              value={game.settings.specialBuildSeconds}
+              onChange={(e) => updateSettings({ specialBuildSeconds: Number(e.target.value) })}
+              aria-label="Build window in seconds"
+            />
+            <span className="chart-label">s</span>
+          </label>
+        )}
 
         {room.hostId === playerId && game.phase !== 'finished' && (
           <button
